@@ -1,0 +1,6 @@
+flask>=3.0
+numpy
+opencv-python
+
+# 樹梅派上建議改用系統套件（較穩定，且支援 CSI 攝影機）：
+#   sudo apt install python3-flask python3-opencv python3-numpy python3-picamera2 python3-smbus2 python3-gpiozero

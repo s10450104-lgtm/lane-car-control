@@ -1,0 +1,287 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>車道辨識自走車 // CONTROL</title>
+<style>
+  :root {
+    --bg: #07070d;
+    --panel: #0e0f1a;
+    --cyan: #00f0ff;
+    --magenta: #ff1fd1;
+    --lime: #b6ff3b;
+    --red: #ff3b5c;
+    --text: #d8f7ff;
+    --dim: #5b6b80;
+    --mono: Consolas, "Courier New", monospace;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    min-height: 100vh;
+    background:
+      radial-gradient(circle at 20% 0%, rgba(255, 31, 209, 0.12), transparent 40%),
+      radial-gradient(circle at 90% 100%, rgba(0, 240, 255, 0.10), transparent 40%),
+      var(--bg);
+    color: var(--text);
+    font-family: "Microsoft JhengHei", "Noto Sans TC", var(--mono), sans-serif;
+    padding: 20px;
+  }
+  body::before {
+    content: "";
+    position: fixed;
+    inset: 0;
+    pointer-events: none;
+    background: repeating-linear-gradient(0deg, rgba(0,0,0,0.18) 0 1px, transparent 1px 3px);
+    z-index: 10;
+  }
+  header {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    border-bottom: 1px solid var(--cyan);
+    padding-bottom: 10px;
+    margin-bottom: 20px;
+    text-shadow: 0 0 8px rgba(0, 240, 255, 0.6);
+  }
+  h1 {
+    margin: 0;
+    font-family: var(--mono);
+    font-size: 22px;
+    letter-spacing: 3px;
+    color: var(--cyan);
+  }
+  .tag { font-family: var(--mono); font-size: 12px; color: var(--magenta); letter-spacing: 2px; }
+  .wrap { display: flex; gap: 20px; flex-wrap: wrap; }
+  .video {
+    flex: 1 1 480px;
+    position: relative;
+    border: 1px solid var(--cyan);
+    box-shadow: 0 0 18px rgba(0, 240, 255, 0.35), inset 0 0 18px rgba(0, 240, 255, 0.15);
+    border-radius: 4px;
+    padding: 6px;
+    background: #000;
+  }
+  .video::before, .video::after {
+    content: "";
+    position: absolute;
+    width: 18px; height: 18px;
+    border: 2px solid var(--magenta);
+  }
+  .video::before { top: -4px; left: -4px; border-right: none; border-bottom: none; }
+  .video::after { bottom: -4px; right: -4px; border-left: none; border-top: none; }
+  .video img { width: 100%; max-width: 640px; display: block; }
+  .video .label {
+    position: absolute;
+    top: 12px; left: 16px;
+    font-family: var(--mono);
+    font-size: 12px;
+    color: var(--lime);
+    text-shadow: 0 0 6px rgba(182, 255, 59, 0.8);
+  }
+  .panel {
+    flex: 0 0 320px;
+    background: var(--panel);
+    border: 1px solid rgba(0, 240, 255, 0.35);
+    border-radius: 4px;
+    padding: 16px;
+    box-shadow: 0 0 20px rgba(255, 31, 209, 0.12);
+  }
+  .section { margin-bottom: 18px; }
+  .label-title {
+    font-family: var(--mono);
+    font-size: 12px;
+    color: var(--dim);
+    letter-spacing: 2px;
+    margin-bottom: 8px;
+    text-transform: uppercase;
+  }
+  button {
+    font-family: var(--mono);
+    background: transparent;
+    color: var(--cyan);
+    border: 1px solid rgba(0, 240, 255, 0.5);
+    border-radius: 3px;
+    padding: 12px 6px;
+    font-size: 14px;
+    cursor: pointer;
+    user-select: none;
+    touch-action: none;
+    transition: all 0.12s;
+  }
+  button:hover { background: rgba(0, 240, 255, 0.08); box-shadow: 0 0 8px rgba(0, 240, 255, 0.4); }
+  button.active {
+    background: rgba(0, 240, 255, 0.22);
+    border-color: var(--cyan);
+    box-shadow: 0 0 14px var(--cyan);
+    color: #fff;
+  }
+  .modes { display: flex; gap: 8px; }
+  .modes button { flex: 1; }
+  .modes button.active { color: var(--lime); border-color: var(--lime); box-shadow: 0 0 14px rgba(182,255,59,0.7); background: rgba(182,255,59,0.15); }
+  .pad { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+  .pad .blank { }
+  .stop {
+    color: var(--red);
+    border-color: var(--red);
+    font-weight: bold;
+  }
+  .stop:hover { background: rgba(255, 59, 92, 0.12); box-shadow: 0 0 10px rgba(255, 59, 92, 0.5); }
+  input[type=range] { width: 100%; accent-color: var(--magenta); }
+  #speed-val { color: var(--lime); }
+  .bar {
+    height: 10px;
+    background: #1a1d2e;
+    border: 1px solid rgba(0, 240, 255, 0.3);
+    position: relative;
+    margin: 10px 0;
+  }
+  .marker {
+    position: absolute;
+    top: -5px;
+    width: 4px;
+    height: 18px;
+    background: var(--lime);
+    box-shadow: 0 0 8px var(--lime);
+    left: 50%;
+    transform: translateX(-50%);
+  }
+  .status { font-family: var(--mono); font-size: 14px; line-height: 1.9; }
+  .status span.val { color: var(--lime); }
+  .hint { font-size: 12px; color: var(--dim); line-height: 1.7; }
+  .hint b { color: var(--magenta); font-weight: normal; }
+</style>
+</head>
+<body>
+<header>
+  <h1>LANE//CONTROL</h1>
+  <div class="tag">RPi · MECANUM · LANE TRACKING</div>
+</header>
+<div class="wrap">
+  <div class="video">
+    <div class="label">LIVE FEED // LANE OVERLAY</div>
+    <img src="/video" alt="即時畫面">
+  </div>
+  <div class="panel">
+    <div class="section">
+      <div class="label-title">模式 / MODE</div>
+      <div class="modes">
+        <button id="btn-manual" onclick="setMode('manual')">手動</button>
+        <button id="btn-auto" onclick="setMode('auto')">自動跟隨</button>
+      </div>
+    </div>
+
+    <div class="section">
+      <div class="label-title">手動控制 / MANUAL（W A S D Q E）</div>
+      <div class="pad">
+        <button data-key="q">左移 Q</button>
+        <button data-key="w">前進 W</button>
+        <button data-key="e">右移 E</button>
+        <button data-key="a">左轉 A</button>
+        <button class="stop" onclick="stopCar()">停止</button>
+        <button data-key="d">右轉 D</button>
+        <div class="blank"></div>
+        <button data-key="s">後退 S</button>
+        <div class="blank"></div>
+      </div>
+    </div>
+
+    <div class="section">
+      <div class="label-title">速度 / SPEED <span id="speed-val"></span></div>
+      <input id="speed" type="range" min="0.1" max="1" step="0.05" value="0.4">
+    </div>
+
+    <div class="section status">
+      <div>模式 <span class="val" id="mode-text">-</span></div>
+      <div>車道 <span class="val" id="lane-text">-</span></div>
+      <div class="label-title" style="margin-top:10px">偏移量 / OFFSET（左 ← 0 → 右）</div>
+      <div class="bar"><div class="marker" id="marker"></div></div>
+      <div>數值 <span class="val" id="offset-text">-</span></div>
+    </div>
+
+    <div class="hint">
+      <b>自動跟隨</b>：依車道前進與修正方向，手動按鍵會被忽略。<br>
+      <b>空白鍵</b> 或「停止」：立即停車並切回手動。
+    </div>
+  </div>
+</div>
+
+<script>
+const KEYS = { w: [1, 0, 0], s: [-1, 0, 0], a: [0, 0, 1], d: [0, 0, -1], q: [0, 1, 0], e: [0, -1, 0] };
+const pressed = new Set();
+
+function clamp(v) { return Math.max(-1, Math.min(1, v)); }
+
+function post(url, body) {
+  return fetch(url, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body || {}),
+  }).catch(() => {});
+}
+
+function press(k, on) {
+  if (on) pressed.add(k); else pressed.delete(k);
+  const btn = document.querySelector(`[data-key="${k}"]`);
+  if (btn) btn.classList.toggle("active", on);
+}
+
+document.querySelectorAll("[data-key]").forEach(btn => {
+  const k = btn.dataset.key;
+  btn.addEventListener("pointerdown", e => { e.preventDefault(); press(k, true); });
+  ["pointerup", "pointerleave", "pointercancel"].forEach(ev =>
+    btn.addEventListener(ev, () => press(k, false)));
+});
+
+window.addEventListener("keydown", e => {
+  if (e.repeat) return;
+  const k = e.key.toLowerCase();
+  if (k === " ") { e.preventDefault(); stopCar(); return; }
+  if (KEYS[k]) press(k, true);
+});
+window.addEventListener("keyup", e => press(e.key.toLowerCase(), false));
+window.addEventListener("blur", () => { for (const k of [...pressed]) press(k, false); });
+
+setInterval(() => {
+  let vx = 0, vy = 0, omega = 0;
+  for (const k of pressed) {
+    const [a, b, c] = KEYS[k];
+    vx += a; vy += b; omega += c;
+  }
+  post("/api/drive", { vx: clamp(vx), vy: clamp(vy), omega: clamp(omega) });
+}, 100);
+
+function setMode(mode) { post("/api/mode", { mode }); }
+
+function stopCar() {
+  for (const k of [...pressed]) press(k, false);
+  post("/api/stop");
+}
+
+const speedInput = document.getElementById("speed");
+function showSpeed() { document.getElementById("speed-val").textContent = speedInput.value; }
+speedInput.addEventListener("input", showSpeed);
+speedInput.addEventListener("change", () => post("/api/speed", { speed: parseFloat(speedInput.value) }));
+showSpeed();
+
+async function refresh() {
+  try {
+    const s = await (await fetch("/api/status")).json();
+    document.getElementById("mode-text").textContent = s.mode === "auto" ? "自動跟隨" : "手動";
+    document.getElementById("btn-manual").classList.toggle("active", s.mode === "manual");
+    document.getElementById("btn-auto").classList.toggle("active", s.mode === "auto");
+    document.getElementById("lane-text").textContent = s.found ? "已偵測" : "未偵測";
+    if (s.offset !== null) {
+      document.getElementById("marker").style.left = ((s.offset + 1) / 2 * 100) + "%";
+      document.getElementById("offset-text").textContent = s.offset.toFixed(2);
+    } else {
+      document.getElementById("offset-text").textContent = "-";
+    }
+  } catch (e) {}
+}
+setInterval(refresh, 200);
+refresh();
+</script>
+</body>
+</html>
