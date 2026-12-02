@@ -132,7 +132,8 @@ HTML 優化的程式碼位於 `lane_car/templates/index.html`（B 風格）。
 
 ## 十一、AI 紀錄分享網址
 
-> 待補：GitHub 網址（見下方說明）。
+GitHub 倉庫（包含完整程式碼、HTML 優化版本與本報告）：
+https://github.com/s10450104-lgtm/lane-car-control
 
 ## 十二、心得
 
