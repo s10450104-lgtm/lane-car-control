@@ -1,0 +1,379 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>作業報告 // 樹莓派自走車控制介面與車道辨識</title>
+<style>
+  :root {
+    --bg: #07070d;
+    --panel: #0e0f1a;
+    --cyan: #00f0ff;
+    --magenta: #ff1fd1;
+    --lime: #b6ff3b;
+    --red: #ff3b5c;
+    --text: #d8f7ff;
+    --dim: #5b6b80;
+    --mono: Consolas, "Courier New", monospace;
+  }
+  * { box-sizing: border-box; }
+  html { scroll-behavior: smooth; }
+  body {
+    margin: 0;
+    background:
+      radial-gradient(circle at 15% 0%, rgba(255, 31, 209, 0.12), transparent 40%),
+      radial-gradient(circle at 90% 100%, rgba(0, 240, 255, 0.10), transparent 40%),
+      var(--bg);
+    color: var(--text);
+    font-family: "Microsoft JhengHei", "Noto Sans TC", var(--mono), sans-serif;
+    line-height: 1.8;
+  }
+  body::before {
+    content: "";
+    position: fixed;
+    inset: 0;
+    pointer-events: none;
+    background: repeating-linear-gradient(0deg, rgba(0,0,0,0.16) 0 1px, transparent 1px 3px);
+    z-index: 10;
+  }
+  .container { max-width: 980px; margin: 0 auto; padding: 32px 20px 80px; }
+
+  header {
+    border: 1px solid var(--cyan);
+    box-shadow: 0 0 22px rgba(0, 240, 255, 0.3);
+    padding: 28px;
+    margin-bottom: 32px;
+    position: relative;
+  }
+  header::after {
+    content: "";
+    position: absolute; right: -6px; bottom: -6px;
+    width: 26px; height: 26px;
+    border-right: 3px solid var(--magenta);
+    border-bottom: 3px solid var(--magenta);
+  }
+  .kicker { font-family: var(--mono); color: var(--magenta); letter-spacing: 3px; font-size: 13px; margin: 0 0 8px; }
+  h1 {
+    margin: 0 0 12px;
+    font-family: var(--mono);
+    font-size: 28px;
+    color: var(--cyan);
+    text-shadow: 0 0 10px rgba(0, 240, 255, 0.6);
+    letter-spacing: 1px;
+  }
+  .meta { font-family: var(--mono); font-size: 13px; color: var(--dim); }
+
+  nav {
+    display: flex; flex-wrap: wrap; gap: 8px;
+    margin-bottom: 36px;
+  }
+  nav a {
+    font-family: var(--mono); font-size: 12px;
+    color: var(--cyan); text-decoration: none;
+    border: 1px solid rgba(0, 240, 255, 0.4);
+    padding: 4px 10px;
+  }
+  nav a:hover { background: rgba(0, 240, 255, 0.1); box-shadow: 0 0 8px rgba(0,240,255,0.4); }
+
+  section { margin-bottom: 48px; }
+  h2 {
+    font-family: var(--mono);
+    font-size: 20px;
+    color: var(--lime);
+    border-bottom: 1px solid rgba(182, 255, 59, 0.4);
+    padding-bottom: 6px;
+    margin: 0 0 18px;
+    text-shadow: 0 0 6px rgba(182, 255, 59, 0.5);
+  }
+  h2 span { color: var(--magenta); margin-right: 8px; }
+  h3 { font-family: var(--mono); color: var(--cyan); font-size: 16px; margin: 22px 0 8px; }
+  p, li { color: var(--text); }
+  ul { padding-left: 22px; }
+  li::marker { color: var(--magenta); }
+  .note { color: var(--dim); font-size: 14px; }
+  strong { color: #fff; font-weight: bold; }
+
+  .card {
+    background: var(--panel);
+    border: 1px solid rgba(0, 240, 255, 0.3);
+    padding: 18px 20px;
+    margin: 14px 0;
+    box-shadow: 0 0 16px rgba(255, 31, 209, 0.08);
+  }
+  .options { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 12px; }
+  .option {
+    background: var(--panel);
+    border: 1px solid rgba(0, 240, 255, 0.25);
+    padding: 14px;
+    font-size: 14px;
+  }
+  .option.chosen {
+    border-color: var(--lime);
+    box-shadow: 0 0 14px rgba(182, 255, 59, 0.4);
+  }
+  .option b { font-family: var(--mono); color: var(--cyan); }
+  .option.chosen b { color: var(--lime); }
+  .badge {
+    display: inline-block;
+    font-family: var(--mono); font-size: 11px;
+    color: #000; background: var(--lime);
+    padding: 2px 6px; margin-left: 6px;
+  }
+
+  table {
+    width: 100%;
+    border-collapse: collapse;
+    margin: 12px 0;
+    font-size: 14px;
+  }
+  th, td {
+    border: 1px solid rgba(0, 240, 255, 0.2);
+    padding: 8px 10px;
+    text-align: left;
+    vertical-align: top;
+  }
+  th {
+    font-family: var(--mono);
+    color: var(--cyan);
+    background: rgba(0, 240, 255, 0.08);
+    font-weight: normal;
+  }
+  td:first-child { font-family: var(--mono); color: var(--magenta); }
+
+  pre {
+    background: #05050a;
+    border: 1px solid rgba(0, 240, 255, 0.3);
+    border-left: 3px solid var(--magenta);
+    padding: 14px 16px;
+    overflow-x: auto;
+    font-family: var(--mono);
+    font-size: 13px;
+    color: var(--lime);
+    line-height: 1.6;
+  }
+  code { font-family: var(--mono); color: var(--lime); background: rgba(182,255,59,0.08); padding: 1px 5px; }
+  pre code { background: none; padding: 0; }
+
+  .diagram {
+    font-family: var(--mono); font-size: 13px; color: var(--cyan);
+    background: #05050a; border: 1px dashed rgba(0,240,255,0.4);
+    padding: 16px; white-space: pre; overflow-x: auto;
+  }
+
+  .video-wrap {
+    position: relative;
+    padding-top: 56.25%;
+    border: 1px solid var(--cyan);
+    box-shadow: 0 0 18px rgba(0, 240, 255, 0.3);
+    background: #000;
+  }
+  .video-wrap iframe {
+    position: absolute; inset: 0; width: 100%; height: 100%; border: 0;
+  }
+  .link {
+    display: inline-block;
+    font-family: var(--mono);
+    color: var(--cyan);
+    border: 1px solid var(--cyan);
+    padding: 6px 12px;
+    margin-top: 12px;
+    text-decoration: none;
+    word-break: break-all;
+  }
+  .link:hover { background: rgba(0,240,255,0.1); box-shadow: 0 0 10px rgba(0,240,255,0.5); }
+
+  .placeholder {
+    font-family: var(--mono);
+    color: var(--red);
+    border: 1px dashed var(--red);
+    padding: 14px;
+    font-size: 13px;
+  }
+
+  footer {
+    font-family: var(--mono);
+    font-size: 12px;
+    color: var(--dim);
+    border-top: 1px solid rgba(0,240,255,0.2);
+    padding-top: 16px;
+    margin-top: 40px;
+  }
+</style>
+</head>
+<body>
+<div class="container">
+
+<header>
+  <p class="kicker">// REPORT · HTML OPTIMIZATION</p>
+  <h1>樹莓派自走車控制介面與車道辨識</h1>
+  <div class="meta">STYLE: B · Cyberpunk / Dark Tech &nbsp;|&nbsp; PLATFORM: Raspberry Pi &nbsp;|&nbsp; STACK: Flask · OpenCV · PCA9685</div>
+</header>
+
+<nav>
+  <a href="#req">01 作業要求</a>
+  <a href="#overview">02 專案概述</a>
+  <a href="#hardware">03 硬體</a>
+  <a href="#arch">04 系統架構</a>
+  <a href="#lane">05 車道辨識</a>
+  <a href="#motion">06 混控</a>
+  <a href="#trouble">07 Trouble-Shooting</a>
+  <a href="#demo">08 功能展示</a>
+  <a href="#code">09 程式碼</a>
+  <a href="#ai">10 AI 紀錄</a>
+  <a href="#reflection">11 心得</a>
+</nav>
+
+<section id="req">
+  <h2><span>01</span>作業要求</h2>
+  <p>優化 HTML，從下列三種風格中擇一：</p>
+  <div class="options">
+    <div class="option"><b>A. Bento Grid</b><br>便當盒風格</div>
+    <div class="option chosen"><b>B. Cyberpunk / Dark Tech</b><span class="badge">已選</span><br>科技風</div>
+    <div class="option"><b>C. Glassmorphism / Modern SaaS</b><br>風格</div>
+  </div>
+  <div class="card">
+    <h3>選擇 B 的原因與做法</h3>
+    <ul>
+      <li>深色背景搭配霓虹青與洋紅色的邊框與光暈，呼應科技風格</li>
+      <li>影像區加上角落標記與掃描線效果，標示 LIVE FEED</li>
+      <li>按鈕加入 hover 與按下時的發光效果，狀態數值以等寬字型顯示</li>
+      <li>偏移量指示條以霓虹綠標記，方便觀察車道位置</li>
+      <li>版面維持原本的功能與結構（同樣的按鍵、API 與 JavaScript），只改外觀與排版</li>
+    </ul>
+  </div>
+</section>
+
+<section id="overview">
+  <h2><span>02</span>專案概述</h2>
+  <p>本專案在樹莓派自走車上實作一個網頁控制介面，包含：</p>
+  <ul>
+    <li>即時顯示攝影機畫面，並疊加車道辨識結果</li>
+    <li>以按鈕或鍵盤（W / A / S / D / Q / E）手動控制四輪麥克納姆車</li>
+    <li>自動模式：依車道偏移量自動前進與修正方向</li>
+    <li>安全機制：網頁斷線超過 0.5 秒自動停車，空白鍵緊急停止</li>
+  </ul>
+</section>
+
+<section id="hardware">
+  <h2><span>03</span>硬體</h2>
+  <table>
+    <tr><th>項目</th><th>說明</th></tr>
+    <tr><td>主控</td><td>樹莓派（Raspberry Pi）</td></tr>
+    <tr><td>底盤</td><td>四輪麥克納姆輪底盤，四顆黃色減速馬達</td></tr>
+    <tr><td>馬達驅動</td><td>PCA9685 PWM 晶片（I2C 位址 0x40）＋ 樹莓派 GPIO 方向控制</td></tr>
+    <tr><td>攝影機</td><td>OV5647 CSI 攝影機，裝在雲台舵機上</td></tr>
+    <tr><td>感測器</td><td>前方超音波模組（本版本未使用）</td></tr>
+  </table>
+  <h3>馬達對照表</h3>
+  <table>
+    <tr><th>馬達</th><th>PWM 通道</th><th>方向腳位</th></tr>
+    <tr><td>左前輪</td><td>0</td><td>PCA9685 通道 2 / 1</td></tr>
+    <tr><td>右前輪</td><td>5</td><td>PCA9685 通道 3 / 4</td></tr>
+    <tr><td>左後輪</td><td>6</td><td>PCA9685 通道 8 / 7</td></tr>
+    <tr><td>右後輪</td><td>11</td><td>樹莓派 GPIO 25 / 24</td></tr>
+  </table>
+</section>
+
+<section id="arch">
+  <h2><span>04</span>系統架構</h2>
+<div class="diagram">瀏覽器（手機 / 電腦）
+   │  HTTP：/video（MJPEG）、/api/drive、/api/mode、/api/stop、/api/status
+   ▼
+樹莓派 Flask 伺服器（app.py，port 5000）
+   ├─ camera.py       Picamera2 取得影像，旋轉 180 度
+   ├─ lane_detect.py  OpenCV 車道辨識（白色 / 黃色遮罩，計算偏移量）
+   ├─ 控制迴圈        15 FPS：決定輪速、輸出馬達指令、更新畫面
+   └─ motor.py        麥克納姆混控 → PCA9685 / GPIO 輸出</div>
+  <h3>主要檔案</h3>
+  <table>
+    <tr><th>檔案</th><th>功能</th></tr>
+    <tr><td>app.py</td><td>Flask 伺服器、控制迴圈、API</td></tr>
+    <tr><td>lane_detect.py</td><td>車道辨識</td></tr>
+    <tr><td>camera.py</td><td>攝影機讀取</td></tr>
+    <tr><td>motor.py</td><td>混控公式、PCA9685 驅動、GPIO 驅動</td></tr>
+    <tr><td>templates/index.html</td><td>控制介面（B 風格）</td></tr>
+  </table>
+</section>
+
+<section id="lane">
+  <h2><span>05</span>車道辨識</h2>
+  <ol>
+    <li>將影像縮小為 320×240，只取下半部的梯形區域（ROI）</li>
+    <li>以 HSV 色彩範圍找出白色與黃色像素</li>
+    <li>每隔數列取一條水平線，找出左右車道線最靠近中線的位置，取兩線中點作為車道中心</li>
+    <li>車道中心與畫面中線的差值正規化為 -1 ~ 1，即偏移量（offset），以指數平滑降低抖動</li>
+    <li>只看到單邊車道線時，以估計的車道半寬推算中心</li>
+  </ol>
+  <div class="card">
+    <strong>測試結果</strong>：以合成影像驗證，車道置中時偏移為 0；左右偏移 ±40 px 時回傳 ±0.248；無車道時回報未偵測。
+  </div>
+</section>
+
+<section id="motion">
+  <h2><span>06</span>混控與控制</h2>
+  <p>座標定義：vx 前進、vy 左移、omega 左轉（正值）。實車測試後修正的混控公式如下：</p>
+<pre><code>wheels = [
+    vy - vx + omega,  # 左前
+    vy + vx - omega,  # 右前
+    vy + vx + omega,  # 左後
+    vy - vx - omega,  # 右後
+]</code></pre>
+  <p>自動模式：前進速度固定，轉向 = <code>-STEER_GAIN × offset</code>。</p>
+</section>
+
+<section id="trouble">
+  <h2><span>07</span>Trouble-Shooting：遇到問題的解決過程</h2>
+  <table>
+    <tr><th>#</th><th>現象</th><th>原因</th><th>解決方式</th></tr>
+    <tr><td>01</td><td>瀏覽器開啟 5000 埠，看到的不是我們的介面</td><td>5000 埠已被人臉辨識程式 face_recognition 佔用</td><td>確認程序後停止佔用的服務，讓 lane_car 使用 5000 埠</td></tr>
+    <tr><td>02</td><td>啟動失敗：Device or resource busy</td><td>攝影機同時被人臉辨識程式佔用</td><td>同上，停止佔用攝影機的程式</td></tr>
+    <tr><td>03</td><td>馬達完全不動</td><td>預設驅動為 PrintBackend，只印出輪速</td><td>啟動時加上 <code>DRIVE_BACKEND=gpio</code></td></tr>
+    <tr><td>04</td><td>馬達動過一次就不動</td><td>car-control 服務與 lane_car 共用 PCA9685，覆蓋 PWM 設定（讀到預除頻值 121，即 50 Hz，我們設定為 1 kHz）</td><td>找出服務來源，停止並 mask</td></tr>
+    <tr><td>05</td><td>服務停止後又自己啟動</td><td>服務設定 Restart=always，且有其他來源呼叫 systemctl start</td><td>用 systemctl mask 禁止啟動；因 /etc 內有實體檔案，先改名備份再 mask</td></tr>
+    <tr><td>06</td><td>畫面上下顛倒</td><td>攝影機倒裝</td><td>cv2.rotate(frame, ROTATE_180)</td></tr>
+    <tr><td>07</td><td>按鍵方向錯位（W 往左、Q 往前）</td><td>實車輪子排列與標準 X 型混控不同，前後與左右對調</td><td>調整混控公式，前後與左右對應對調</td></tr>
+    <tr><td>08</td><td>A 與 D 轉向相反</td><td>旋轉方向的正負號與實車相反</td><td>混控公式中 omega 的正負號反轉</td></tr>
+    <tr><td>09</td><td>測試時輪速讀數忽高忽低</td><td>瀏覽器每 100 毫秒送一次零速指令，覆蓋測試指令</td><td>測試時連續送出指令，或測試前關閉網頁</td></tr>
+  </table>
+  <div class="card">
+    <strong>問題總結</strong>：硬體層面是晶片被其他服務搶用；軟體層面是埠號與攝影機資源衝突；設定層面是方向與正負號需要實車確認。
+  </div>
+</section>
+
+<section id="demo">
+  <h2><span>08</span>功能展示</h2>
+  <div class="video-wrap">
+    <iframe src="https://www.youtube.com/embed/EckrOQMdtkA" title="功能展示影片" allowfullscreen></iframe>
+  </div>
+  <a class="link" href="https://youtu.be/EckrOQMdtkA" target="_blank" rel="noopener">https://youtu.be/EckrOQMdtkA</a>
+  <p class="note">展示內容：網頁即時畫面與車道辨識疊圖、手動控制（W / A / S / D / Q / E）、自動車道跟隨、停止與安全機制。</p>
+</section>
+
+<section id="code">
+  <h2><span>09</span>完整程式碼與說明</h2>
+  <p>完整程式碼位於 GitHub 倉庫的 <code>lane_car/</code>（本報告所在的倉庫）：</p>
+  <a class="link" href="https://github.com/s10450104-lgtm/lane-car-control" target="_blank" rel="noopener">https://github.com/s10450104-lgtm/lane-car-control</a>
+  <p>安裝與使用說明見倉庫中的 <code>README.md</code>。HTML 優化版本位於 <code>templates/index.html</code>（B 風格）。</p>
+</section>
+
+<section id="ai">
+  <h2><span>10</span>AI 紀錄分享網址</h2>
+  <p>開發過程的紀錄、程式碼與報告都放在同一個 GitHub 倉庫：</p>
+  <a class="link" href="https://github.com/s10450104-lgtm/lane-car-control" target="_blank" rel="noopener">https://github.com/s10450104-lgtm/lane-car-control</a>
+</section>
+
+<section id="reflection">
+  <h2><span>11</span>心得</h2>
+  <p>這次的作業從一張車子照片開始，最後做出一個能在網頁上看即時畫面、用鍵盤或按鈕操控、並能自動跟隨車道的自走車系統。過程中最大的收穫是：<strong>軟體寫完並不代表能動，實體硬體的狀況會影響結果。</strong></p>
+  <p>我們遇到的問題大多不是程式邏輯本身的錯誤，而是環境衝突：同一個樹莓派上同時跑著其他服務，它們搶用了連接埠、攝影機和馬達晶片。當馬達不動、畫面顯示錯誤時，要一層一層確認是哪個程式在佔用資源，而不是只看自己的程式碼。另外，實車的輪子排列和方向跟原本的假設不同，前後、左右、轉向都需要實際測試後修正，讓我體會到「理論正確」和「實際可用」之間的差距。</p>
+  <p>在網頁優化的部分，我選擇了 B 風格（科技風）。透過深色背景、霓虹色彩與發光效果，讓控制介面有明確的視覺層次。同時我也注意到，美觀不能犧牲功能，所以保留了原本的按鍵與操作邏輯，只改外觀與排版。</p>
+  <p>透過這次作業，我也學到使用 AI 協助開發時，需要清楚描述問題、提供實際的錯誤訊息，並且一步一步驗證結果，這樣才能有效地找到問題。</p>
+</section>
+
+<footer>
+  // END OF REPORT · lane-car-control
+</footer>
+
+</div>
+</body>
+</html>
